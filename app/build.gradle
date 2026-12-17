@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+def runNumber = System.getenv("GITHUB_RUN_NUMBER") ?: "1"
+
+android {
+    namespace 'com.gonz008.savewatch'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.gonz008.savewatch'
+        minSdk 26
+        targetSdk 34
+        versionCode Integer.parseInt(runNumber)
+        versionName "1.0.${runNumber}"
+    }
+
+    // Fixed key committed to the repo so every build can update the last one.
+    // Personal sideload tool only: the password is not a secret.
+    signingConfigs {
+        release {
+            storeFile file('savewatch.jks')
+            storePassword 'savewatch'
+            keyAlias 'savewatch'
+            keyPassword 'savewatch'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}

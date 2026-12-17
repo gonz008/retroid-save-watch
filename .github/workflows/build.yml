@@ -1,0 +1,49 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Restore signing key
+        run: base64 -d app/savewatch.jks.b64 > app/savewatch.jks
+
+      - name: Build
+        run: gradle assembleRelease --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: cp app/build/outputs/apk/release/app-release.apk RetroidSaveWatch.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RetroidSaveWatch
+          path: RetroidSaveWatch.apk
+
+      - name: Publish as the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest RetroidSaveWatch.apk \
+            --target "${{ github.sha }}" \
+            --title "Save Watch build ${{ github.run_number }}" \
+            --notes "Sideload RetroidSaveWatch.apk. Built from ${{ github.sha }}." \
+            --latest
