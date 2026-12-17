@@ -64,7 +64,7 @@ while true; do
   # RetroArch start / stop
   pid=$(pidof com.retroarch.aarch64 2>/dev/null)
   if [ "$pid" != "$prevpid" ]; then
-    log "RetroArch: ${pid:+running pid $pid}${pid:-not running}"
+    if [ -n "$pid" ]; then log "RetroArch: running (pid $pid)"; else log "RetroArch: not running"; fi
     prevpid="$pid"
   fi
 
