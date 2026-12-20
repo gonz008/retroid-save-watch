@@ -171,6 +171,7 @@ final class SaveChecks {
             return o + "2. Rename to " + core + " FAILED; " + (back ? "put back as " + wrong : "left as " + tmp.getName());
         }
         String[] now = SAVES.list();
+        if (now == null) now = new String[0];
         Arrays.sort(now, String.CASE_INSENSITIVE_ORDER);
         o.append("2. Renamed saves/").append(wrong).append(" to saves/").append(core).append('\n');
         o.append("3. Files before ").append(before).append(", after ").append(count(to))
