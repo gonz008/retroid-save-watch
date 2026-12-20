@@ -89,6 +89,11 @@ final class SaveChecks {
                     + " echo \"  $(basename $m): $n $v [$s]\"; done;"
                     + "echo \"denylist:\"; magisk --denylist ls 2>/dev/null | head -40;"
                     + "echo \"running:\"; ps -A -o PID,NAME 2>/dev/null | grep -i -E 'retroarch|shim|argosy|cocoon|savewatch|termux' ;"
+                    + "echo \"all user apps running (uid, running time):\"; ps -A -o PID,USER,ETIME,NAME 2>/dev/null | grep ' u0_a' ;"
+                    + "echo \"leftover scripts and watchers (shells, logcat, inotify, sleep loops):\";"
+                    + " ps -A -o PID,PPID,USER,ETIME,ARGS 2>/dev/null | grep -E 'vrwatch|inotify|logcat|sleep|bash|/sh|sh -c|toybox|busybox|magisk su|su -c|^ *[0-9]+ +[0-9]+ +[a-z0-9_]+ +[0-9:-]+ +su( |$)'"
+                    + " | grep -v -E 'grep -E|ps -A -o|lsattr|ueventd|zygote|logd$|/system/bin/logcat -b crash' ;"
+                    + "echo \"stop files:\"; ls -la /data/media/0/RetroArch/vrwatch* 2>/dev/null ;"
                     + "echo \"saves folder as stored on disk:\"; ls -la /data/media/0/RetroArch/saves/;"
                     + "echo \"case folding (+F = case-insensitive):\"; lsattr -d /data/media/0/RetroArch/saves 2>&1",
                     20)).append('\n');
