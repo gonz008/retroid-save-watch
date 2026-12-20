@@ -6,8 +6,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
@@ -16,9 +19,16 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
+
 public class MainActivity extends Activity implements WatchService.Listener {
 
-    private EditText game, saveDir, stateDir, minutes;
+    private EditText game, saveDir, stateDir, minutes, unitName, searchWord;
     private Button start, stop;
     private TextView status, saveLine, log;
     private ScrollView scroll;
@@ -41,10 +51,33 @@ public class MainActivity extends Activity implements WatchService.Listener {
         root.addView(title);
 
         TextView help = new TextView(this);
-        help.setText("Watches a game's RetroArch save file as root and logs every change. "
-                + "Start it, play in RetroArch, then come back to read the log. "
-                + "Also written to RetroArch/vrwatch.log.");
+        help.setText("Device report: collects firmware, emulator apps, ROM and save checksums, "
+                + "RetroArch settings files and logs into one text file in Download. No root needed. "
+                + "Save watcher: logs every change to a game's save file while you play (root only).");
         root.addView(help);
+
+        TextView reportTitle = new TextView(this);
+        reportTitle.setText("Device report (no root needed)");
+        reportTitle.setTextSize(18);
+        reportTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        reportTitle.setPadding(0, dp(12), 0, 0);
+        root.addView(reportTitle);
+        unitName = field(root, "This unit's name (e.g. Purple, Yllw, SNES)",
+                prefs.getString("unit", Build.MODEL), false);
+        searchWord = field(root, "Find ROM and save files containing",
+                prefs.getString("search", "rally"), false);
+        LinearLayout reportRow = new LinearLayout(this);
+        reportRow.setOrientation(LinearLayout.HORIZONTAL);
+        button(reportRow, "Make device report", v -> makeReport());
+        root.addView(reportRow);
+
+        TextView watchTitle = new TextView(this);
+        watchTitle.setText("Save watcher (needs root)");
+        watchTitle.setTextSize(18);
+        watchTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        watchTitle.setPadding(0, dp(12), 0, 0);
+        root.addView(watchTitle);
+
 
         game = field(root, "Game (save file name without .srm)",
                 prefs.getString("game", "V-Rally 3 (USA) (En_Fr_Es)"), false);
@@ -78,16 +111,15 @@ public class MainActivity extends Activity implements WatchService.Listener {
         saveLine.setTypeface(Typeface.MONOSPACE);
         root.addView(saveLine);
 
-        scroll = new ScrollView(this);
         log = new TextView(this);
         log.setTypeface(Typeface.MONOSPACE);
         log.setTextSize(11);
         log.setTextIsSelectable(true);
-        scroll.addView(log);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(log);
 
-        setContentView(root);
+        scroll = new ScrollView(this);
+        scroll.addView(root);
+        setContentView(scroll);
 
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -112,6 +144,53 @@ public class MainActivity extends Activity implements WatchService.Listener {
     protected void onPause() {
         WatchService.listener = null;
         super.onPause();
+    }
+
+    private void makeReport() {
+        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+            status.setText("Allow \"All files access\" for Save Watch, then press Make device report again.");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            }
+            return;
+        }
+        String unit = unitName.getText().toString().trim();
+        String word = searchWord.getText().toString().trim();
+        prefs.edit().putString("unit", unit).putString("search", word).apply();
+        status.setText("Building report… (scanning storage can take a minute)");
+        new Thread(() -> {
+            String report = ReportBuilder.build(this, unit, word);
+            String safe = unit.replaceAll("[^A-Za-z0-9_-]", "_");
+            String stamp = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
+            File outFile = new File(Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS), "RetroidReport-" + safe + "-" + stamp + ".txt");
+            String where;
+            try (FileOutputStream os = new FileOutputStream(outFile)) {
+                os.write(report.getBytes(StandardCharsets.UTF_8));
+                where = "Saved to Download/" + outFile.getName();
+            } catch (Exception e) {
+                where = "Could not save file: " + e.getMessage();
+            }
+            final String msg = where;
+            runOnUiThread(() -> {
+                log.setText(report);
+                status.setText(msg);
+                scroll.post(() -> scroll.fullScroll(View.FOCUS_UP));
+                Intent share = new Intent(Intent.ACTION_SEND)
+                        .setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, "Retroid report: " + unit)
+                        .putExtra(Intent.EXTRA_TEXT, report.length() > 180_000
+                                ? report.substring(0, 180_000) + "\n... (truncated; full file in Download)"
+                                : report);
+                try {
+                    startActivity(Intent.createChooser(share, "Share report"));
+                } catch (Exception ignored) {
+                }
+            });
+        }, "report").start();
     }
 
     private void startWatch() {
