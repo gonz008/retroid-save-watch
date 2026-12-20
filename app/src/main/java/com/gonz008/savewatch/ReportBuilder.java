@@ -37,7 +37,8 @@ import java.util.zip.ZipFile;
 final class ReportBuilder {
 
     private static final String[] APP_KEYWORDS = {
-            "retroarch", "cocoon", "daijish", "argosy", "retroid", "mgba", "launcher", "obtainium"};
+            "retroarch", "cocoon", "daijish", "argosy", "retroid", "mgba", "launcher", "obtainium",
+            "insertshim", "magisk", "termux"};
     private static final String[] LOG_KEYWORDS = {
             "sram", "save", "eeprom", "flash", "mgba", "core", "version", "content",
             "config", "override", "bios", "error", "warn", "libretro"};
@@ -67,6 +68,12 @@ final class ReportBuilder {
         boolean files = Build.VERSION.SDK_INT < 30 || Environment.isExternalStorageManager();
         line("All files access: " + (files ? "granted" : "NOT granted - file sections skipped"));
 
+        if (files) {
+            section("try checks", () -> {
+                h("SAVE CHECKS (summary)");
+                out.append(SaveChecks.run(ctx));
+            });
+        }
         section("try device", this::device);
         section("try apps", this::apps);
         if (files) {

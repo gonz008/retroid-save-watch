@@ -71,6 +71,18 @@ public class MainActivity extends Activity implements WatchService.Listener {
         button(reportRow, "Make device report", v -> makeReport());
         root.addView(reportRow);
 
+        TextView fixTitle = new TextView(this);
+        fixTitle.setText("Save checks and fixes");
+        fixTitle.setTextSize(18);
+        fixTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        fixTitle.setPadding(0, dp(12), 0, 0);
+        root.addView(fixTitle);
+        LinearLayout fixRow = new LinearLayout(this);
+        fixRow.setOrientation(LinearLayout.HORIZONTAL);
+        button(fixRow, "Run save checks", v -> runChecks());
+        button(fixRow, "Fix mGBA folder name", v -> confirmFix());
+        root.addView(fixRow);
+
         TextView watchTitle = new TextView(this);
         watchTitle.setText("Save watcher (needs root)");
         watchTitle.setTextSize(18);
@@ -82,7 +94,7 @@ public class MainActivity extends Activity implements WatchService.Listener {
         game = field(root, "Game (save file name without .srm)",
                 prefs.getString("game", "V-Rally 3 (USA) (En_Fr_Es)"), false);
         saveDir = field(root, "Save folder (RetroArch/saves/...)",
-                prefs.getString("savedir", "mgba"), false);
+                prefs.getString("savedir", "mGBA"), false);
         stateDir = field(root, "State folder (RetroArch/states/...)",
                 prefs.getString("statedir", "mGBA"), false);
         minutes = field(root, "Stop automatically after (minutes)",
@@ -191,6 +203,64 @@ public class MainActivity extends Activity implements WatchService.Listener {
                 }
             });
         }, "report").start();
+    }
+
+    private boolean needFiles() {
+        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+            status.setText("Allow \"All files access\" for Save Watch, then press the button again.");
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                startActivity(new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private void runChecks() {
+        if (needFiles()) return;
+        status.setText("Running save checks… (approve the Magisk prompt if it appears)");
+        new Thread(() -> {
+            String r = "===== SAVE CHECKS: " + unitName.getText().toString().trim() + "  "
+                    + new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(new Date())
+                    + " =====\n" + SaveChecks.run(this);
+            runOnUiThread(() -> {
+                log.setText(r);
+                status.setText("Save checks done. Long-press the text to copy it, or share it.");
+                scroll.post(() -> scroll.fullScroll(View.FOCUS_UP));
+                shareText("Save checks", r);
+            });
+        }, "checks").start();
+    }
+
+    private void confirmFix() {
+        if (needFiles()) return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Fix mGBA save folder name?")
+                .setMessage("If RetroArch/saves has a folder named like \"mgba\" (wrong letter case), "
+                        + "this backs it up to RetroArch/saves-backup-<date>, then renames it to \"mGBA\" "
+                        + "with all its saves inside. Close RetroArch first.")
+                .setPositiveButton("Fix it", (d, w) -> new Thread(() -> {
+                    String r = SaveChecks.fixCase("mGBA");
+                    runOnUiThread(() -> {
+                        log.setText(r);
+                        status.setText("Folder fix finished.");
+                        scroll.post(() -> scroll.fullScroll(View.FOCUS_UP));
+                    });
+                }, "fix").start())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void shareText(String subject, String text) {
+        Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, subject).putExtra(Intent.EXTRA_TEXT, text);
+        try {
+            startActivity(Intent.createChooser(share, "Share"));
+        } catch (Exception ignored) {
+        }
     }
 
     private void startWatch() {
