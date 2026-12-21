@@ -69,6 +69,7 @@ public class MainActivity extends Activity implements WatchService.Listener {
         LinearLayout reportRow = new LinearLayout(this);
         reportRow.setOrientation(LinearLayout.HORIZONTAL);
         button(reportRow, "Make device report", v -> makeReport());
+        button(reportRow, "Make inventory", v -> makeInventory());
         root.addView(reportRow);
 
         TextView fixTitle = new TextView(this);
@@ -217,6 +218,34 @@ public class MainActivity extends Activity implements WatchService.Listener {
             return true;
         }
         return false;
+    }
+
+    private void makeInventory() {
+        if (needFiles()) return;
+        String unit = unitName.getText().toString().trim();
+        prefs.edit().putString("unit", unit).apply();
+        status.setText("Building inventory… (scanning every app, ROM and BIOS file can take a minute)");
+        new Thread(() -> {
+            String text = Inventory.build(this, unit);
+            String safe = unit.replaceAll("[^A-Za-z0-9_-]", "_");
+            String stamp = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
+            File outFile = new File(Environment.getExternalStoragePublicDirectory(
+                    Environment.DIRECTORY_DOWNLOADS), "RetroidInventory-" + safe + "-" + stamp + ".txt");
+            String msg;
+            try (FileOutputStream os = new FileOutputStream(outFile)) {
+                os.write(text.getBytes(StandardCharsets.UTF_8));
+                msg = "Saved to Download/" + outFile.getName();
+            } catch (Exception e) {
+                msg = "Could not save file: " + e.getMessage();
+            }
+            final String m = msg;
+            runOnUiThread(() -> {
+                log.setText(text.length() > 60_000 ? text.substring(0, 60_000)
+                        + "\n… (shortened here; the full list is in the file)" : text);
+                status.setText(m);
+                scroll.post(() -> scroll.fullScroll(View.FOCUS_UP));
+            });
+        }, "inventory").start();
     }
 
     private void runChecks() {
