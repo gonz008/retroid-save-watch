@@ -69,8 +69,12 @@ public class MainActivity extends Activity implements WatchService.Listener {
         LinearLayout reportRow = new LinearLayout(this);
         reportRow.setOrientation(LinearLayout.HORIZONTAL);
         button(reportRow, "Make device report", v -> makeReport());
-        button(reportRow, "Make inventory", v -> makeInventory());
         root.addView(reportRow);
+        LinearLayout listRow = new LinearLayout(this);
+        listRow.setOrientation(LinearLayout.HORIZONTAL);
+        button(listRow, "Make inventory", v -> makeInventory(false));
+        button(listRow, "Make full file list", v -> makeInventory(true));
+        root.addView(listRow);
 
         TextView fixTitle = new TextView(this);
         fixTitle.setText("Save checks and fixes");
@@ -220,17 +224,18 @@ public class MainActivity extends Activity implements WatchService.Listener {
         return false;
     }
 
-    private void makeInventory() {
+    private void makeInventory(boolean full) {
         if (needFiles()) return;
         String unit = unitName.getText().toString().trim();
         prefs.edit().putString("unit", unit).apply();
-        status.setText("Building inventory… (scanning every app, ROM and BIOS file can take a minute)");
+        status.setText(full ? "Building full file list… (artwork, saves, hidden and Android folders; can take a few minutes)"
+                : "Building inventory… (scanning every app, ROM and BIOS file can take a minute)");
         new Thread(() -> {
-            String text = Inventory.build(this, unit);
+            String text = full ? FullList.build(this, unit) : Inventory.build(this, unit);
             String safe = unit.replaceAll("[^A-Za-z0-9_-]", "_");
             String stamp = new SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(new Date());
             File outFile = new File(Environment.getExternalStoragePublicDirectory(
-                    Environment.DIRECTORY_DOWNLOADS), "RetroidInventory-" + safe + "-" + stamp + ".txt");
+                    Environment.DIRECTORY_DOWNLOADS), (full ? "RetroidFullList-" : "RetroidInventory-") + safe + "-" + stamp + ".txt");
             String msg;
             try (FileOutputStream os = new FileOutputStream(outFile)) {
                 os.write(text.getBytes(StandardCharsets.UTF_8));

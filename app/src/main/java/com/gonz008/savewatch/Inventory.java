@@ -219,7 +219,7 @@ final class Inventory {
         inv.out.append("===== RETROID INVENTORY =====\n");
         inv.out.append("Unit:     ").append(unit).append('\n');
         inv.out.append("Created:  ").append(inv.fmt.format(new Date())).append('\n');
-        inv.out.append("Firmware: ").append(android.os.Build.DISPLAY).append('\n');
+        inv.out.append(FullList.deviceInfo());
         List<Vol> vols = volumes(ctx);
         inv.out.append("Storage:\n");
         for (Vol v : vols) {

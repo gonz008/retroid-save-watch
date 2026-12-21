@@ -224,11 +224,11 @@ final class SaveChecks {
         return false;
     }
 
-    private static String sh(String cmd) {
+    static String sh(String cmd) {
         return exec(new String[]{"sh", "-c", cmd}, 5).trim();
     }
 
-    private static String su(String cmd, int timeoutSec) {
+    static String su(String cmd, int timeoutSec) {
         return exec(new String[]{"su", "-c", cmd}, timeoutSec);
     }
 
