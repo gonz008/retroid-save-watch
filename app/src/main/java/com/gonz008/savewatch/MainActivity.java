@@ -85,8 +85,38 @@ public class MainActivity extends Activity implements WatchService.Listener {
         LinearLayout fixRow = new LinearLayout(this);
         fixRow.setOrientation(LinearLayout.HORIZONTAL);
         button(fixRow, "Run save checks", v -> runChecks());
-        button(fixRow, "Fix mGBA folder name", v -> confirmFix());
         root.addView(fixRow);
+        LinearLayout testRow = new LinearLayout(this);
+        testRow.setOrientation(LinearLayout.HORIZONTAL);
+        button(testRow, "Save test: start", v -> pickTestSave());
+        button(testRow, "Save test: check", v -> show(SaveTools.checkTest(prefs)));
+        root.addView(testRow);
+        LinearLayout logRow = new LinearLayout(this);
+        logRow.setOrientation(LinearLayout.HORIZONTAL);
+        button(logRow, "RetroArch log ON", v -> background(() -> SaveTools.setLogging(true)));
+        button(logRow, "RetroArch log OFF", v -> background(() -> SaveTools.setLogging(false)));
+        root.addView(logRow);
+
+        TextView backupTitle = new TextView(this);
+        backupTitle.setText("Backup (one copy, kept in RetroidBackup, outside RetroArch)");
+        backupTitle.setTextSize(18);
+        backupTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        backupTitle.setPadding(0, dp(12), 0, 0);
+        root.addView(backupTitle);
+        LinearLayout backupRow = new LinearLayout(this);
+        backupRow.setOrientation(LinearLayout.HORIZONTAL);
+        button(backupRow, "Back up", v -> confirm("Back up now?",
+                "Closes RetroArch, then copies saves, states, configs, BIOS and retroarch.cfg to "
+                        + "RetroidBackup/backup. The previous backup is replaced.",
+                () -> background(Backup::backUp)));
+        button(backupRow, "Compare with backup", v -> background(Backup::compare));
+        root.addView(backupRow);
+        LinearLayout restoreRow = new LinearLayout(this);
+        restoreRow.setOrientation(LinearLayout.HORIZONTAL);
+        button(restoreRow, "Restore", v -> confirmRestore());
+        button(restoreRow, "Undo last restore", v -> confirm("Undo the last restore?",
+                "Puts back the files the last restore replaced.", () -> background(Backup::undoRestore)));
+        root.addView(restoreRow);
 
         TextView watchTitle = new TextView(this);
         watchTitle.setText("Save watcher (needs root)");
@@ -269,23 +299,71 @@ public class MainActivity extends Activity implements WatchService.Listener {
         }, "checks").start();
     }
 
-    private void confirmFix() {
+    private void confirmRestore() {
         if (needFiles()) return;
+        status.setText("Comparing the backup with now…");
+        new Thread(() -> {
+            String diff = Backup.compare();
+            runOnUiThread(() -> {
+                show(diff);
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("Restore the backup?")
+                        .setMessage("The differences are listed on the screen behind this box. Restore closes "
+                                + "RetroArch and puts back every changed or missing file from the backup. "
+                                + "Files you added since are left alone. The files it replaces are kept, so "
+                                + "Undo last restore can put them back.")
+                        .setPositiveButton("Restore", (d, w) -> background(Backup::restore))
+                        .setNegativeButton("Cancel", null)
+                        .show();
+            });
+        }, "compare").start();
+    }
+
+    private void pickTestSave() {
+        if (needFiles()) return;
+        java.util.List<File> saves = SaveTools.recentSaves(20);
+        if (saves.isEmpty()) {
+            show("No saves found in RetroArch/saves.");
+            return;
+        }
+        String[] names = new String[saves.size()];
+        for (int i = 0; i < names.length; i++) {
+            File f = saves.get(i);
+            names[i] = f.getName() + "  (" + f.getParentFile().getName() + ")";
+        }
         new android.app.AlertDialog.Builder(this)
-                .setTitle("Fix mGBA save folder name?")
-                .setMessage("If RetroArch/saves has a folder named like \"mgba\" (wrong letter case), "
-                        + "this backs it up to RetroArch/saves-backup-<date>, then renames it to \"mGBA\" "
-                        + "with all its saves inside. Close RetroArch first.")
-                .setPositiveButton("Fix it", (d, w) -> new Thread(() -> {
-                    String r = SaveChecks.fixCase("mGBA");
-                    runOnUiThread(() -> {
-                        log.setText(r);
-                        status.setText("Folder fix finished.");
-                        scroll.post(() -> scroll.fullScroll(View.FOCUS_UP));
-                    });
-                }, "fix").start())
+                .setTitle("Which game's save? (newest first)")
+                .setItems(names, (d, which) -> show(SaveTools.startTest(prefs, saves.get(which))))
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    private void confirm(String title, String msg, Runnable yes) {
+        if (needFiles()) return;
+        new android.app.AlertDialog.Builder(this).setTitle(title).setMessage(msg)
+                .setPositiveButton("OK", (d, w) -> yes.run())
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void background(java.util.concurrent.Callable<String> job) {
+        if (needFiles()) return;
+        status.setText("Working… (approve the Magisk prompt if it appears)");
+        new Thread(() -> {
+            String r;
+            try {
+                r = job.call();
+            } catch (Exception e) {
+                r = "Failed: " + e;
+            }
+            final String out = r;
+            runOnUiThread(() -> show(out));
+        }, "job").start();
+    }
+
+    private void show(String text) {
+        log.setText(text);
+        status.setText("Done. Long-press the text to copy it.");
+        scroll.post(() -> scroll.fullScroll(View.FOCUS_UP));
     }
 
     private void shareText(String subject, String text) {

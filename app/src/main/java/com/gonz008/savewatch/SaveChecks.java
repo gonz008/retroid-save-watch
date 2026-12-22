@@ -46,6 +46,13 @@ final class SaveChecks {
         StringBuilder o = new StringBuilder();
         o.append("Firmware build date: ").append(sh("getprop ro.build.date")).append('\n');
         o.append("Build number: ").append(android.os.Build.DISPLAY).append('\n');
+        o.append(SaveTools.uptime()).append('\n');
+
+        o.append("\n-- Save-breaking settings (Run-Ahead, Rewind, Preemptive Frames) --\n");
+        o.append(SaveTools.saveBreaking());
+
+        o.append("\n-- Save timeline (per core) --\n");
+        o.append(SaveTools.timeline());
 
         o.append("\n-- Save folders (exact names) --\n");
         folderCheck(o, SAVES);
@@ -132,87 +139,6 @@ final class SaveChecks {
             }
         }
         o.append("  storage ignores letter case: ").append(insensitive ? "yes" : "NO").append('\n');
-    }
-
-    // ------------------------------------------------------------------ fix
-
-    /** Renames a wrongly cased save folder (e.g. "mgba") to the core's name ("mGBA"), after a backup. */
-    static String fixCase(String core) {
-        StringBuilder o = new StringBuilder();
-        String[] names = SAVES.list();
-        if (names == null) return "Cannot read " + SAVES + " (is All files access on?)";
-        String wrong = null;
-        boolean exact = false;
-        for (String n : names) {
-            if (!new File(SAVES, n).isDirectory()) continue;
-            if (n.equals(core)) exact = true;
-            else if (n.equalsIgnoreCase(core)) wrong = n;
-        }
-        if (wrong == null) {
-            return exact ? "saves/" + core + " already has the right name. Nothing to change."
-                    : "No saves/" + core + " folder yet. RetroArch will create it on the first save.";
-        }
-        if (exact) {
-            return "Both saves/" + wrong + " and saves/" + core + " exist as separate folders.\n"
-                    + "Not changing anything automatically. Send me a report.";
-        }
-        File from = new File(SAVES, wrong);
-        String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date());
-        File backup = new File(RA, "saves-backup-" + stamp + "/" + wrong);
-        int copied;
-        try {
-            copied = copyDir(from, backup);
-        } catch (Exception e) {
-            return "Backup failed, nothing changed: " + e;
-        }
-        o.append("1. Backed up ").append(copied).append(" files to RetroArch/saves-backup-")
-                .append(stamp).append('/').append(wrong).append('\n');
-        int before = count(from);
-        File tmp = new File(SAVES, core + "-rename-" + stamp);
-        if (!from.renameTo(tmp)) return o + "2. Rename to a temporary name FAILED. Nothing else changed.";
-        File to = new File(SAVES, core);
-        if (!tmp.renameTo(to)) {
-            boolean back = tmp.renameTo(from);
-            return o + "2. Rename to " + core + " FAILED; " + (back ? "put back as " + wrong : "left as " + tmp.getName());
-        }
-        String[] now = SAVES.list();
-        if (now == null) now = new String[0];
-        Arrays.sort(now, String.CASE_INSENSITIVE_ORDER);
-        o.append("2. Renamed saves/").append(wrong).append(" to saves/").append(core).append('\n');
-        o.append("3. Files before ").append(before).append(", after ").append(count(to))
-                .append(before == count(to) ? " (all there)" : " (MISMATCH, backup is safe)").append('\n');
-        o.append("Save folders now: ").append(String.join(", ", now)).append('\n');
-        o.append("\nNext: play V-Rally, save in-game, wait 15 s, Quick Menu > Close Content, relaunch, "
-                + "check Load Game. Then press Run save checks again.");
-        return o.toString();
-    }
-
-    private static int count(File d) {
-        String[] l = d.list();
-        return l == null ? -1 : l.length;
-    }
-
-    private static int copyDir(File from, File to) throws Exception {
-        if (!to.mkdirs() && !to.isDirectory()) throw new Exception("cannot create " + to);
-        int n = 0;
-        File[] files = from.listFiles();
-        if (files == null) throw new Exception("cannot read " + from);
-        for (File f : files) {
-            File t = new File(to, f.getName());
-            if (f.isDirectory()) {
-                n += copyDir(f, t);
-                continue;
-            }
-            try (InputStream in = new FileInputStream(f); OutputStream out = new FileOutputStream(t)) {
-                byte[] buf = new byte[65536];
-                int r;
-                while ((r = in.read(buf)) > 0) out.write(buf, 0, r);
-            }
-            if (t.length() != f.length()) throw new Exception("size mismatch on " + f.getName());
-            t.setLastModified(f.lastModified());
-            n++;
-        }
-        return n;
     }
 
     // ------------------------------------------------------------------ shell
